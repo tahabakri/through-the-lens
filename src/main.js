@@ -1,0 +1,195 @@
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import Lenis from 'lenis'
+
+import portraitSvg from './assets/portrait.svg?raw'
+import revealImage from './assets/reveal.jpg'
+import './style.css'
+
+const SVG_NS = 'http://www.w3.org/2000/svg'
+const XLINK_NS = 'http://www.w3.org/1999/xlink'
+const VIEWBOX = 1254 // the illustration is 1254 × 1254
+
+// Knobs worth tweaking.
+const settings = {
+  image: revealImage, // what fades in inside the lenses — swap for any image
+  glares: 3, // light streaks swept across each lens
+  zoom: 8, // final scale of the portrait as we push into the glasses
+}
+
+gsap.registerPlugin(ScrollTrigger)
+
+function init() {
+  const stage = document.getElementById('stage')
+  const line = document.getElementById('reveal-line')
+  if (!stage) return
+
+  // ---------------------------------------------------------------------------
+  // Inject the illustration, then wrap everything in a zoom group so we can
+  // scale toward the glasses in SVG user-space (via GSAP's svgOrigin).
+  // ---------------------------------------------------------------------------
+  stage.innerHTML = portraitSvg
+  const svg = stage.querySelector('svg')
+  if (!svg) return
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
+
+  const zoom = document.createElementNS(SVG_NS, 'g')
+  while (svg.firstChild) zoom.appendChild(svg.firstChild)
+  const defs = document.createElementNS(SVG_NS, 'defs')
+  svg.appendChild(defs)
+  svg.appendChild(zoom)
+  zoom.style.willChange = 'transform' // promote the zoom group to its own layer
+
+  // ---------------------------------------------------------------------------
+  // Find the two lenses (marked class="lens" in the asset) and rebuild each one
+  // into a clipped "window": the dark lens stays as the closed state, with a
+  // hidden image + sweeping glares clipped to the real lens outline on top.
+  // ---------------------------------------------------------------------------
+  let lenses = Array.from(svg.querySelectorAll('path.lens'))
+  if (lenses.length === 0) lenses = Array.from(svg.querySelectorAll('path[fill="#010100"]'))
+
+  const images = []
+  const glareEls = []
+  const glares = []
+  const centers = []
+
+  lenses.forEach((lens, i) => {
+    // Root-space box = local getBBox + the path's own (pure-translate) transform.
+    const bb = lens.getBBox()
+    const matrix = lens.transform.baseVal.consolidate()?.matrix
+    const tx = matrix ? matrix.e : 0
+    const ty = matrix ? matrix.f : 0
+    const box = { x: bb.x + tx, y: bb.y + ty, w: bb.width, h: bb.height }
+    centers.push({ x: box.x + box.w / 2, y: box.y + box.h / 2 })
+
+    // Clip path: a clone of the real lens outline (keep its transform).
+    const clip = document.createElementNS(SVG_NS, 'clipPath')
+    const clipId = `lens-clip-${i}`
+    clip.setAttribute('id', clipId)
+    const clone = lens.cloneNode(true)
+    clone.removeAttribute('class')
+    clip.appendChild(clone)
+    defs.appendChild(clip)
+
+    // Everything for this lens lives in a group clipped to the glass.
+    const group = document.createElementNS(SVG_NS, 'g')
+    group.setAttribute('clip-path', `url(#${clipId})`)
+
+    // The revealed scene (hidden until we're deep in).
+    const img = document.createElementNS(SVG_NS, 'image')
+    img.setAttributeNS(XLINK_NS, 'xlink:href', settings.image)
+    img.setAttribute('href', settings.image)
+    img.setAttribute('x', box.x)
+    img.setAttribute('y', box.y)
+    img.setAttribute('width', box.w)
+    img.setAttribute('height', box.h)
+    img.setAttribute('preserveAspectRatio', 'xMidYMid slice')
+    group.appendChild(img)
+    images.push(img)
+
+    // Sweeping glare bands.
+    const bandW = box.w * 0.16
+    const sweep = box.w + bandW * 3 // travel fully across + off both edges
+    const cx = box.x + box.w / 2
+    const cy = box.y + box.h / 2
+    for (let g = 0; g < settings.glares; g++) {
+      const rect = document.createElementNS(SVG_NS, 'rect')
+      const startX = box.x - bandW * 2 + (g * box.w) / settings.glares
+      rect.setAttribute('x', startX)
+      rect.setAttribute('y', box.y - box.h * 0.4)
+      rect.setAttribute('width', bandW)
+      rect.setAttribute('height', box.h * 1.8)
+      rect.setAttribute('fill', '#ffffff')
+      rect.setAttribute('transform', `rotate(-18 ${cx} ${cy})`)
+      group.appendChild(rect)
+      glareEls.push(rect)
+      glares.push({ el: rect, startX, sweep })
+    }
+
+    // Drop the window in right after the lens (keeps the dark glass beneath).
+    lens.after(group)
+  })
+
+  // Hide the things we'll reveal (set before first paint to avoid a flash).
+  gsap.set(images, { opacity: 0 })
+  gsap.set(glareEls, { opacity: 0 })
+
+  // Zoom focus = midpoint between the two lens centres, in user-space units.
+  const focus = centers.length
+    ? {
+        x: centers.reduce((s, c) => s + c.x, 0) / centers.length,
+        y: centers.reduce((s, c) => s + c.y, 0) / centers.length,
+      }
+    : { x: VIEWBOX / 2, y: VIEWBOX * 0.42 }
+
+  // Headline → individual words.
+  let words = []
+  if (line) {
+    const parts = line.textContent.trim().split(/\s+/)
+    line.innerHTML = parts.map((w) => `<span class="word">${w}</span>`).join(' ')
+    words = line.querySelectorAll('.word')
+  }
+
+  // ---------------------------------------------------------------------------
+  // Reduced-motion / no-rig fallback: show a static, partly-zoomed end state.
+  // ---------------------------------------------------------------------------
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    gsap.set(zoom, { scale: 2.2, svgOrigin: `${focus.x} ${focus.y}` })
+    gsap.set(images, { opacity: 1 })
+    gsap.set(words, { opacity: 1, yPercent: 0 })
+    return
+  }
+
+  // ---------------------------------------------------------------------------
+  // Smooth scroll (Lenis) wired to GSAP's ticker + ScrollTrigger.
+  // ---------------------------------------------------------------------------
+  const lenis = new Lenis({ lerp: 0.1, smoothWheel: true })
+  lenis.on('scroll', ScrollTrigger.update)
+  gsap.ticker.add((t) => lenis.raf(t * 1000))
+  gsap.ticker.lagSmoothing(0)
+
+  gsap.set(words, { opacity: 0, yPercent: 60 })
+
+  // ---------------------------------------------------------------------------
+  // One scrubbed timeline pinned across a few screens of scroll.
+  // ---------------------------------------------------------------------------
+  const tl = gsap.timeline({
+    defaults: { ease: 'none' },
+    scrollTrigger: {
+      trigger: '#spotlight',
+      start: 'top top',
+      end: '+=420%',
+      pin: true,
+      scrub: true,
+      anticipatePin: 1,
+    },
+  })
+
+  // Glares sweep across the glass and finish a touch early.
+  glares.forEach(({ el, startX, sweep }) => {
+    tl.fromTo(
+      el,
+      { attr: { x: startX }, opacity: 0 },
+      { attr: { x: startX + sweep }, opacity: 0.55, duration: 0.5, ease: 'power1.inOut' },
+      0,
+    )
+    tl.to(el, { opacity: 0, duration: 0.16 }, 0.42)
+  })
+
+  // Push the whole portrait into the glasses.
+  tl.to(zoom, { scale: settings.zoom, svgOrigin: `${focus.x} ${focus.y}`, ease: 'power2.in', duration: 1 }, 0)
+
+  // The scene inside the lens fades in across the back half.
+  tl.to(images, { opacity: 1, duration: 0.42 }, 0.5)
+
+  // Headline reveals word by word near the very end.
+  tl.to(words, { opacity: 1, yPercent: 0, stagger: 0.05, duration: 0.25 }, 0.78)
+
+  window.addEventListener('resize', () => ScrollTrigger.refresh())
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init)
+} else {
+  init()
+}
