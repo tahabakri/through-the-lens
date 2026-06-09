@@ -1,0 +1,30 @@
+{
+  "name": "through-the-lens",
+  "version": "1.0.0",
+  "description": "A scroll-driven reveal — zoom into a pop-art portrait's sunglasses and the lenses become windows onto a hidden scene. Built with GSAP, Lenis and SVG clip-paths.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "keywords": [
+    "gsap",
+    "scrolltrigger",
+    "lenis",
+    "svg",
+    "clip-path",
+    "scroll-animation",
+    "creative-coding",
+    "vite"
+  ],
+  "author": "Taha Bakri",
+  "license": "MIT",
+  "dependencies": {
+    "gsap": "^3.13.0",
+    "lenis": "^1.1.20"
+  },
+  "devDependencies": {
+    "vite": "^8.0.0"
+  }
+}
