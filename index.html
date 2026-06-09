@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Through the Lens — Scroll-Reveal Sunglasses Effect</title>
+  <meta name="description" content="Scroll into a portrait's sunglasses and the lenses become windows onto a hidden scene. Built with GSAP, Lenis and SVG clip-paths." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <!-- Fixed nav -->
+  <nav class="nav">
+    <span class="mark"><span class="ring"></span>Through&nbsp;the&nbsp;Lens</span>
+    <a href="https://github.com/tahabakri/through-the-lens" target="_blank" rel="noopener">GitHub ↗</a>
+  </nav>
+
+  <main>
+    <!-- Intro: room to scroll in -->
+    <section class="scene scene--intro">
+      <div class="intro-inner">
+        <p class="eyebrow">Keep scrolling</p>
+        <h1 class="big">Look<br />closer</h1>
+      </div>
+      <span class="hint" aria-hidden="true">↓</span>
+    </section>
+
+    <!-- Spotlight: the pinned effect. The illustration is injected into #stage. -->
+    <section class="scene scene--spotlight" id="spotlight">
+      <div class="stage" id="stage"><!-- SVG portrait injected here by main.js --></div>
+      <div class="headline">
+        <h1 id="reveal-line">Paradise is a point of view</h1>
+      </div>
+    </section>
+
+    <!-- Outro: room to scroll out -->
+    <section class="scene scene--outro">
+      <div class="outro-inner">
+        <p class="eyebrow">— that's the trick</p>
+        <h1 class="big">Keep<br />looking</h1>
+        <p class="footnote">An open-source scroll reveal · built with GSAP &amp; Lenis · MIT</p>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
