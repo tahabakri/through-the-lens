@@ -15,6 +15,8 @@ const settings = {
   image: revealImage, // what fades in inside the lenses — swap for any image
   glares: 3, // light streaks swept across each lens
   zoom: 8, // final scale of the portrait as we push into the glasses
+  tint: '#ef5a3c', // coral wash laid over the revealed scene (brand vibe)
+  tintStrength: 0.85, // how strongly the wash recolours the scene (0–1)
 }
 
 gsap.registerPlugin(ScrollTrigger)
@@ -93,6 +95,7 @@ function init() {
 
     const group = document.createElementNS(SVG_NS, 'g')
     group.setAttribute('clip-path', `url(#${clipId})`)
+    group.style.isolation = 'isolate' // keep blend modes contained to this lens
 
     // The revealed scene — positioned to the SHARED scene box so the two lenses
     // show one continuous image. Hidden until we're deep in.
@@ -106,6 +109,19 @@ function init() {
     img.setAttribute('preserveAspectRatio', 'xMidYMid slice')
     group.appendChild(img)
     images.push(img)
+
+    // Coral wash over the scene — recolours it to the brand tone (the look in
+    // the reference). `color` blend keeps the scene's light/shade, swaps its hue.
+    const tintRect = document.createElementNS(SVG_NS, 'rect')
+    tintRect.setAttribute('x', scene.x)
+    tintRect.setAttribute('y', scene.y)
+    tintRect.setAttribute('width', scene.w)
+    tintRect.setAttribute('height', scene.h)
+    tintRect.setAttribute('fill', settings.tint)
+    tintRect.setAttribute('fill-opacity', settings.tintStrength)
+    tintRect.style.mixBlendMode = 'color'
+    group.appendChild(tintRect)
+    images.push(tintRect) // fades in together with the image
 
     // Sweeping glare bands (per lens).
     const bandW = box.w * 0.16
