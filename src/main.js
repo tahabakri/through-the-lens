@@ -15,8 +15,10 @@ const settings = {
   image: revealImage, // what fades in inside the lenses — swap for any image
   glares: 3, // light streaks swept across each lens
   zoom: 8, // final scale of the portrait as we push into the glasses
-  tint: '#ef5a3c', // coral wash laid over the revealed scene (brand vibe)
-  tintStrength: 0.85, // how strongly the wash recolours the scene (0–1)
+  background: '#e8553a', // warm coral spotlight backdrop
+  lensColor: '#e8553a', // lenses recoloured to the backdrop → read as empty glass
+  tint: '#ef5a3c', // coral wash laid over the revealed scene so it stays on-brand
+  tintStrength: 0.82, // how strongly the wash recolours the scene (0–1)
 }
 
 gsap.registerPlugin(ScrollTrigger)
@@ -33,7 +35,12 @@ function init() {
   stage.innerHTML = portraitSvg
   const svg = stage.querySelector('svg')
   if (!svg) return
-  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet')
+  svg.setAttribute('preserveAspectRatio', 'xMidYMax meet') // bottom-anchor: she stands on the floor
+
+  // Warm coral backdrop — recolour the illustration's built-in yellow fill so
+  // the spotlight reads coral (per the effect).
+  const bgPath = svg.querySelector('path[fill="#fdc502"]')
+  if (bgPath) bgPath.setAttribute('fill', settings.background)
 
   const zoom = document.createElementNS(SVG_NS, 'g')
   while (svg.firstChild) zoom.appendChild(svg.firstChild)
@@ -84,6 +91,10 @@ function init() {
   const glares = []
 
   measured.forEach(({ lens, box }, i) => {
+    // Recolour the lens to the coral backdrop so it reads as empty glass until
+    // the scene fades in (per the effect — not a black sunglass lens).
+    lens.setAttribute('fill', settings.lensColor)
+
     // Clip path: a clone of the real lens outline (keep its transform).
     const clip = document.createElementNS(SVG_NS, 'clipPath')
     const clipId = `lens-clip-${i}`
