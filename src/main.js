@@ -41,27 +41,47 @@ function init() {
   zoom.style.willChange = 'transform' // promote the zoom group to its own layer
 
   // ---------------------------------------------------------------------------
-  // Find the two lenses (marked class="lens" in the asset) and rebuild each one
-  // into a clipped "window": the dark lens stays as the closed state, with a
-  // hidden image + sweeping glares clipped to the real lens outline on top.
+  // Find the two lenses (marked class="lens" in the asset) and measure them.
   // ---------------------------------------------------------------------------
   let lenses = Array.from(svg.querySelectorAll('path.lens'))
   if (lenses.length === 0) lenses = Array.from(svg.querySelectorAll('path[fill="#010100"]'))
 
+  // Root-space box = local getBBox + the path's own (pure-translate) transform.
+  const measured = lenses.map((lens) => {
+    const bb = lens.getBBox()
+    const m = lens.transform.baseVal.consolidate()?.matrix
+    const tx = m ? m.e : 0
+    const ty = m ? m.f : 0
+    return { lens, box: { x: bb.x + tx, y: bb.y + ty, w: bb.width, h: bb.height } }
+  })
+
+  // Zoom focus = midpoint between the two lens centres.
+  const centers = measured.map(({ box }) => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 }))
+  const focus = centers.length
+    ? {
+        x: centers.reduce((s, c) => s + c.x, 0) / centers.length,
+        y: centers.reduce((s, c) => s + c.y, 0) / centers.length,
+      }
+    : { x: VIEWBOX / 2, y: VIEWBOX * 0.42 }
+
+  // ONE continuous scene behind the glasses: the reveal image spans the union of
+  // both lenses, so each lens is a window onto its own slice of the same image
+  // (left lens = left of the view, right lens = right) — not two identical copies.
+  const minX = Math.min(...measured.map((d) => d.box.x))
+  const minY = Math.min(...measured.map((d) => d.box.y))
+  const maxX = Math.max(...measured.map((d) => d.box.x + d.box.w))
+  const maxY = Math.max(...measured.map((d) => d.box.y + d.box.h))
+  const scene = { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+
+  // ---------------------------------------------------------------------------
+  // Rebuild each lens into a clipped "window": the dark lens stays as the closed
+  // state, with the shared scene image + sweeping glares clipped to its outline.
+  // ---------------------------------------------------------------------------
   const images = []
   const glareEls = []
   const glares = []
-  const centers = []
 
-  lenses.forEach((lens, i) => {
-    // Root-space box = local getBBox + the path's own (pure-translate) transform.
-    const bb = lens.getBBox()
-    const matrix = lens.transform.baseVal.consolidate()?.matrix
-    const tx = matrix ? matrix.e : 0
-    const ty = matrix ? matrix.f : 0
-    const box = { x: bb.x + tx, y: bb.y + ty, w: bb.width, h: bb.height }
-    centers.push({ x: box.x + box.w / 2, y: box.y + box.h / 2 })
-
+  measured.forEach(({ lens, box }, i) => {
     // Clip path: a clone of the real lens outline (keep its transform).
     const clip = document.createElementNS(SVG_NS, 'clipPath')
     const clipId = `lens-clip-${i}`
@@ -71,23 +91,23 @@ function init() {
     clip.appendChild(clone)
     defs.appendChild(clip)
 
-    // Everything for this lens lives in a group clipped to the glass.
     const group = document.createElementNS(SVG_NS, 'g')
     group.setAttribute('clip-path', `url(#${clipId})`)
 
-    // The revealed scene (hidden until we're deep in).
+    // The revealed scene — positioned to the SHARED scene box so the two lenses
+    // show one continuous image. Hidden until we're deep in.
     const img = document.createElementNS(SVG_NS, 'image')
     img.setAttributeNS(XLINK_NS, 'xlink:href', settings.image)
     img.setAttribute('href', settings.image)
-    img.setAttribute('x', box.x)
-    img.setAttribute('y', box.y)
-    img.setAttribute('width', box.w)
-    img.setAttribute('height', box.h)
+    img.setAttribute('x', scene.x)
+    img.setAttribute('y', scene.y)
+    img.setAttribute('width', scene.w)
+    img.setAttribute('height', scene.h)
     img.setAttribute('preserveAspectRatio', 'xMidYMid slice')
     group.appendChild(img)
     images.push(img)
 
-    // Sweeping glare bands.
+    // Sweeping glare bands (per lens).
     const bandW = box.w * 0.16
     const sweep = box.w + bandW * 3 // travel fully across + off both edges
     const cx = box.x + box.w / 2
@@ -113,14 +133,6 @@ function init() {
   // Hide the things we'll reveal (set before first paint to avoid a flash).
   gsap.set(images, { opacity: 0 })
   gsap.set(glareEls, { opacity: 0 })
-
-  // Zoom focus = midpoint between the two lens centres, in user-space units.
-  const focus = centers.length
-    ? {
-        x: centers.reduce((s, c) => s + c.x, 0) / centers.length,
-        y: centers.reduce((s, c) => s + c.y, 0) / centers.length,
-      }
-    : { x: VIEWBOX / 2, y: VIEWBOX * 0.42 }
 
   // Headline → individual words.
   let words = []
